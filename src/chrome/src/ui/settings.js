@@ -5163,6 +5163,14 @@ async function saveProvider(id, { showFlash = true, markConfigured = true } = {}
     if (typeof config.label === 'string') config.label = config.label.trim();
     apiKeyWarning = providerApiKeyWarning(id, config);
     const updateRes = await sendToBackground('update_provider', { providerId: id, config, markConfigured });
+    // The background drops a saved key when the endpoint moves to another
+    // host; clear the field and ask for the key again.
+    if (updateRes?.apiKeyReset === true) {
+      config.apiKey = '';
+      const apiKeyInput = document.querySelector(`input[data-provider="${id}"][data-key="apiKey"]`);
+      if (apiKeyInput) apiKeyInput.value = '';
+      apiKeyWarning = providerApiKeyWarning(id, config);
+    }
     // updateProvider may fall back to another active provider (e.g. the active
     // WebGPU model was edited to an undownloaded target). Sync the page-local
     // selection so the Selected badge does not lie about subsequent chats.

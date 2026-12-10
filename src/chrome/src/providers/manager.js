@@ -323,6 +323,14 @@ const WEBGPU_VISION_STATUSES = new Set([
   'not-downloaded', 'queued', 'downloading', 'loading', 'ready', 'paused', 'error',
 ]);
 
+function apiKeyHost(baseUrl) {
+  try {
+    return new URL(String(baseUrl || '').trim()).host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Manages LLM provider instances and persists configuration.
  */
@@ -2238,6 +2246,13 @@ export class ProviderManager {
       ...updates,
       configured: !WEBBRAIN_CLOUD_PROVIDER_IDS.has(id) && (markConfigured || current.configured === true),
     };
+    // A saved AI/ML API key belongs to the host it was entered for. Moving the
+    // card to another host drops it unless a new key arrives with the change.
+    const apiKeyReset = this._providerDefinitionId(id, current) === 'aimlapi'
+      && !!String(current.apiKey || '').trim()
+      && apiKeyHost(merged.baseUrl) !== apiKeyHost(current.baseUrl)
+      && (!Object.hasOwn(updates, 'apiKey') || updates.apiKey === current.apiKey);
+    if (apiKeyReset) merged.apiKey = '';
     if (Object.hasOwn(updates, 'manualContextWindow')) {
       if (updates.manualContextWindow === true) {
         merged.manualContextWindow = true;
@@ -2355,6 +2370,7 @@ export class ProviderManager {
       }
     }
     await this.save();
+    return { apiKeyReset };
   }
 
   /**

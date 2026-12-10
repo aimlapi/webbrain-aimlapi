@@ -445,6 +445,38 @@ for (const browser of ['chrome', 'firefox']) {
     assert.deepEqual(llmtrAfterAimlapi.map((r) => [new URL(r.url).host, r.authorization]),
       [['llmtr.com', 'Bearer synthetic-llmtr-key']]);
 
+    // Moving the AI/ML API card to another host drops the saved key, even when
+    // the settings form resubmits it unchanged, so it never reaches the new host.
+    const aimlapiMovedRequests = [];
+    globalThis.fetch = async (url, options) => {
+      aimlapiMovedRequests.push({ url: String(url), authorization: new Headers(options.headers).get('Authorization') });
+      return Response.json({ choices: [{ message: { content: 'Hi' }, finish_reason: 'stop' }] });
+    };
+    const aimlapiSamePath = await providers.updateProvider('aimlapi', {
+      ...providers.providers.get('aimlapi').config,
+      baseUrl: 'https://API.aimlapi.com/v1/',
+    });
+    assert.equal(aimlapiSamePath.apiKeyReset, false, `${browser}: same-host edits keep the AI/ML API key`);
+    assert.equal(providers.providers.get('aimlapi').config.apiKey, 'synthetic-aimlapi-key');
+    const aimlapiMoved = await providers.updateProvider('aimlapi', {
+      ...providers.providers.get('aimlapi').config,
+      baseUrl: 'https://other-gateway.example/v1',
+    });
+    assert.equal(aimlapiMoved.apiKeyReset, true, `${browser}: host change must ask for the AI/ML API key again`);
+    assert.equal(providers.providers.get('aimlapi').config.apiKey, '');
+    await providers.providers.get('aimlapi').chat(morseMessages, {});
+    assert.deepEqual(aimlapiMovedRequests.map((r) => [new URL(r.url).host, r.authorization]),
+      [['other-gateway.example', null]], `${browser}: the old AI/ML API key reached the new host`);
+    const persistedAimlapi = stored.providers.aimlapi || {};
+    assert.ok(!persistedAimlapi.apiKey, `${browser}: the dropped AI/ML API key stayed in storage`);
+    // A key entered together with the new address is kept for that address.
+    const aimlapiRekeyed = await providers.updateProvider('aimlapi', {
+      baseUrl: 'https://api.aimlapi.com/v1',
+      apiKey: 'synthetic-aimlapi-key',
+    });
+    assert.equal(aimlapiRekeyed.apiKeyReset, false);
+    assert.equal(providers.providers.get('aimlapi').config.apiKey, 'synthetic-aimlapi-key');
+
     const { maple, strata } = allProviders;
     for (const [id, config] of Object.entries({ maple, strata })) {
       assert.equal(config.configured, false, `${browser}: ${id} starts unconfigured`);

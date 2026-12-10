@@ -4409,10 +4409,10 @@ async function handleMessage(msg, sender) {
     }
 
     case 'update_provider': {
-      await providerManager.updateProvider(msg.providerId, msg.config, {
+      const updated = await providerManager.updateProvider(msg.providerId, msg.config, {
         markConfigured: msg.markConfigured !== false,
       });
-      return { ok: true };
+      return { ok: true, apiKeyReset: updated?.apiKeyReset === true };
     }
 
     case 'duplicate_provider':

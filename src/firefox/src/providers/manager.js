@@ -278,6 +278,14 @@ const OLLAMA_VISION_MODES = new Set(['auto', 'on', 'off']);
 const OLLAMA_VISION_METADATA_TIMEOUT_MS = 3000;
 const VISION_METADATA_TIMEOUT_MS = 3000;
 
+function apiKeyHost(baseUrl) {
+  try {
+    return new URL(String(baseUrl || '').trim()).host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Manages LLM provider instances and persists configuration.
  */
@@ -1674,6 +1682,13 @@ export class ProviderManager {
       ...updates,
       configured: !WEBBRAIN_CLOUD_PROVIDER_IDS.has(id) && (markConfigured || current.configured === true),
     };
+    // A saved AI/ML API key belongs to the host it was entered for. Moving the
+    // card to another host drops it unless a new key arrives with the change.
+    const apiKeyReset = this._providerDefinitionId(id, current) === 'aimlapi'
+      && !!String(current.apiKey || '').trim()
+      && apiKeyHost(merged.baseUrl) !== apiKeyHost(current.baseUrl)
+      && (!Object.hasOwn(updates, 'apiKey') || updates.apiKey === current.apiKey);
+    if (apiKeyReset) merged.apiKey = '';
     if (Object.hasOwn(updates, 'manualContextWindow')) {
       if (updates.manualContextWindow === true) {
         merged.manualContextWindow = true;
@@ -1757,6 +1772,7 @@ export class ProviderManager {
       await purgeShareGenerations(entry => String(entry?.provider_id || '') === id);
     }
     await this.save();
+    return { apiKeyReset };
   }
 
   /**
