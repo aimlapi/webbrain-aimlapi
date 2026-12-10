@@ -544,11 +544,11 @@ times the standard rate.
 
 ### Extended provider catalog
 
-WebBrain also ships 120 disabled-by-default provider cards. Most are sourced
+WebBrain also ships 121 disabled-by-default provider cards. Most are sourced
 from the OpenCode provider catalog snapshot at commit
 `62e4641235d7847dadc60da37cca8a023dd54fc1`; provider-specific additions use
 their official API documentation. Together with the original cards,
-Settings → Models → LLM lists **155 built-in providers on Chromium** and **154
+Settings → Models → LLM lists **156 built-in providers on Chromium** and **155
 on Firefox**. The difference is the Chromium-only in-browser WebGPU runtime.
 
 Settings → Models → LLM also includes **Private** (on-device runtimes, hardware-attested
@@ -572,6 +572,7 @@ TEEs, and explicit zero-data-retention / no-logs endpoints) and **Uncensored**
 | `maple`, `strata` |
 | `bitcoin-com-ai`, `dagon`, `experientiallabs`, `heabsy`, `lebrel`, `lutheos`, `lyber`, `martllm`, `nodecode`, `openuncensored`, `phala`, `redpill`, `refuseless`, `routerhub`, `silkcompute`, `uncensoredai`, `uncensoredlabs`, `uncensoredllm`, `unlid`, `unquant`, `unrestrictable`, `unrestricted-sh` |
 | `morse` |
+| `aimlapi` |
 
 Most use the OpenAI-compatible Chat Completions contract and bearer API keys.
 The exceptions are:
@@ -948,6 +949,34 @@ This is an **opt-in cloud provider**, not local inference. Prompts, page
 context and, when enabled, screenshots leave the browser and are sent to
 Impact Relay and the upstream model provider. See the
 [privacy policy](https://impact-relay.com/privacy).
+
+#### AI/ML API
+
+[AI/ML API](https://aimlapi.com) is a pay-as-you-go OpenAI-compatible gateway
+for GPT, Claude, Gemini, DeepSeek, Qwen and other chat models behind one
+endpoint, `https://api.aimlapi.com/v1`, with a Bearer key from the
+[keys page](https://aimlapi.com/app/keys). Model IDs use a `vendor/model`
+prefix (`openai/gpt-5.4-mini`, `google/gemini-3.8-flash`,
+`anthropic/claude-sonnet-5.5`, `deepseek/deepseek-v4.1-flash` and others).
+`GET https://api.aimlapi.com/v1/models?include=all` returns the live catalog
+without a key; WebBrain can use the entries whose `type` is
+`openai/chat-completions`, and the `capabilities` field lists `tools`,
+`vision` and `streaming` per model. The [models page](https://aimlapi.com/models)
+shows prices.
+
+In WebBrain, open **Settings → Models → LLM → AI/ML API**, paste your API key,
+keep the default `openai/gpt-5.4-mini` model (400000 tokens of context), then
+click **Test Connection**. Interactive Ask streaming and tool calls work
+through the existing OpenAI-compatible path. The default model accepts images,
+so the card starts with vision on. If you switch to a text-only model, turn
+**Vision** off. The card ships without token rates, so cost tracking uses
+WebBrain's conservative defaults until you enter the per-model rates from the
+models page.
+
+This is an **opt-in cloud provider**, not local inference. Prompts, page
+context and, when enabled, screenshots leave the browser and are sent to
+AI/ML API and the upstream model provider. See the
+[privacy policy](https://aimlapi.com/privacy-policy).
 
 #### Private and Uncensored providers
 

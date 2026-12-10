@@ -112,6 +112,25 @@ for (const browser of ['chrome', 'firefox']) {
     ['qwen/qwen3.8-flash', 'qwen/qwen3.8-max', 'mistral/mistral-large-4', 'qwen/qwen3.8-27b-free'],
   );
 
+  const aimlapi = ADDITIONAL_PROVIDER_DEFAULTS.aimlapi;
+  assert.equal(aimlapi.type, 'openai', `${browser}: AI/ML API must use the OpenAI-compatible adapter`);
+  assert.equal(aimlapi.label, 'AI/ML API');
+  assert.equal(aimlapi.category, 'router');
+  assert.equal(aimlapi.baseUrl, 'https://api.aimlapi.com/v1', `${browser}: AI/ML API endpoint changed`);
+  assert.equal(aimlapi.model, 'openai/gpt-5.4-mini');
+  assert.equal(aimlapi.contextWindow, 400000);
+  assert.equal(aimlapi.enabled, false);
+  assert.equal(aimlapi.apiKey, '');
+  assert.equal(aimlapi.supportsVision, true);
+  assert.equal(aimlapi.supportsTools, true);
+  assert.equal(aimlapi.supportsAskStreaming, true);
+  assert.equal(aimlapi.apiKeyUrl, 'https://aimlapi.com/app/keys');
+  assert.ok(providerIconUrl('aimlapi').endsWith('/aimlapi.svg'));
+  assert.deepEqual(
+    ADDITIONAL_PROVIDER_UI.aimlapi.suggestions,
+    ['openai/gpt-5.4-mini', 'google/gemini-3.8-flash', 'anthropic/claude-sonnet-5.5', 'deepseek/deepseek-v4.1-flash'],
+  );
+
   const aigrow = ADDITIONAL_PROVIDER_DEFAULTS.aigrow;
   assert.equal(aigrow.type, 'openai', `${browser}: AIGROW must use the OpenAI-compatible adapter`);
   assert.equal(aigrow.baseUrl, 'https://aigrow.gg/v1', `${browser}: AIGROW endpoint changed`);
@@ -376,6 +395,55 @@ for (const browser of ['chrome', 'firefox']) {
     assert.equal(impactRelayRequests.at(-1).tool_choice, 'auto');
     assert.deepEqual(impactRelayRequests.at(-1).tools, [morseTool]);
     assert.deepEqual(impactRelayResult.toolCalls, [morseToolCall]);
+
+    await providers.updateProvider('aimlapi', { apiKey: 'synthetic-aimlapi-key' });
+    const aimlapiProvider = providers.providers.get('aimlapi');
+    const aimlapiRequests = [];
+    globalThis.fetch = async (url, options) => {
+      const headers = new Headers(options.headers);
+      aimlapiRequests.push({ url: String(url), authorization: headers.get('Authorization') });
+      assert.equal(String(url), 'https://api.aimlapi.com/v1/chat/completions',
+        `${browser}: the AI/ML API key must only go to api.aimlapi.com`);
+      assert.equal(headers.get('Authorization'), 'Bearer synthetic-aimlapi-key');
+      assert.equal(headers.get('X-AIMLAPI-Source'), null, `${browser}: no vendor attribution header`);
+      const body = JSON.parse(options.body);
+      const message = body.tools ? { content: null, tool_calls: [morseToolCall] } : { content: 'Hi' };
+      return Response.json({ choices: [{ message, finish_reason: body.tools ? 'tool_calls' : 'stop' }] });
+    };
+    const aimlapiProbe = await providers.testProvider('aimlapi');
+    assert.equal(aimlapiProbe.ok, true, `${browser}: AI/ML API connection probe must succeed`);
+    const aimlapiResult = await aimlapiProvider.chat(morseMessages, { tools: [morseTool], toolChoice: 'auto' });
+    assert.deepEqual(aimlapiResult.toolCalls, [morseToolCall]);
+    assert.ok(aimlapiRequests.length >= 2);
+
+    // A redirect answer must not make WebBrain replay the key to the Location host.
+    const aimlapiRedirectRequests = [];
+    globalThis.fetch = async (url, options) => {
+      aimlapiRedirectRequests.push({
+        url: String(url),
+        authorization: new Headers(options.headers).get('Authorization'),
+      });
+      return new Response('', {
+        status: 307,
+        headers: { Location: 'https://api.aimlapi.com.evil.example/v1/chat/completions' },
+      });
+    };
+    await aimlapiProvider.chat(morseMessages, {}).catch(() => {});
+    assert.ok(aimlapiRedirectRequests.length >= 1);
+    for (const request of aimlapiRedirectRequests) {
+      assert.equal(new URL(request.url).host, 'api.aimlapi.com',
+        `${browser}: AI/ML API key sent to ${request.url}`);
+    }
+
+    // Other cards keep their own keys and never receive the AI/ML API key.
+    const llmtrAfterAimlapi = [];
+    globalThis.fetch = async (url, options) => {
+      llmtrAfterAimlapi.push({ url: String(url), authorization: new Headers(options.headers).get('Authorization') });
+      return Response.json({ choices: [{ message: { content: 'Hi' }, finish_reason: 'stop' }] });
+    };
+    await providers.providers.get('llmtr').chat(morseMessages, {});
+    assert.deepEqual(llmtrAfterAimlapi.map((r) => [new URL(r.url).host, r.authorization]),
+      [['llmtr.com', 'Bearer synthetic-llmtr-key']]);
 
     const { maple, strata } = allProviders;
     for (const [id, config] of Object.entries({ maple, strata })) {
